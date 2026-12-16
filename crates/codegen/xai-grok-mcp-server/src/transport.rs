@@ -50,8 +50,8 @@ impl HttpGateway {
 
     /// Bind the shared gateway session at [`MCP_HTTP_ENDPOINT`].
     ///
-    /// Stateless mode is useful for MCP clients which issue discovery requests
-    /// before their `initialize` request and therefore have no session ID yet.
+    /// This setting controls sessions for clients using the legacy `initialize`
+    /// handshake. MCP 2026-07-28 requests are always stateless.
     pub async fn bind_with_stateful(
         server: GatewayServer,
         address: SocketAddr,
@@ -82,7 +82,7 @@ impl HttpGateway {
             // inferred from a bound IP, so that deployment owns Host checks.
             StreamableHttpServerConfig::default().disable_allowed_hosts()
         }
-        .with_stateful_mode(stateful)
+        .with_legacy_session_mode(stateful)
         .with_cancellation_token(shutdown.child_token());
         let service = StreamableHttpService::new(
             move || {

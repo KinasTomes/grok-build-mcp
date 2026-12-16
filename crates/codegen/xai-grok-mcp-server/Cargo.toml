@@ -7,7 +7,7 @@ description = "MCP gateway runtime for the Grok Build local tool frontend"
 
 [dependencies]
 anyhow = { workspace = true }
-rmcp = { version = "2.1", default-features = false, features = [
+rmcp = { version = "3.15", default-features = false, features = [
     "server",
     "transport-io",
     "transport-streamable-http-server",
@@ -33,7 +33,7 @@ xai-grok-session-events = { workspace = true }
 xai-grok-tools = { workspace = true }
 
 [dev-dependencies]
-rmcp = { version = "2.1", default-features = false, features = [
+rmcp = { version = "3.15", default-features = false, features = [
     "client",
     "server",
     "transport-async-rw",

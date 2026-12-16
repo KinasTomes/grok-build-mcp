@@ -1,6 +1,6 @@
-use rmcp::model::{CallToolRequestParams, ClientInfo};
+use rmcp::model::{CallToolRequestParams, ClientConfig, ProtocolVersion};
 use rmcp::transport::StreamableHttpClientTransport;
-use rmcp::{ClientHandler, ServiceExt};
+use rmcp::{ClientHandler, ClientLifecycleMode, ClientServiceExt, ServiceExt};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tempfile::TempDir;
@@ -14,8 +14,8 @@ use xai_grok_mcp_server::{
 struct TestClient;
 
 impl ClientHandler for TestClient {
-    fn get_info(&self) -> ClientInfo {
-        ClientInfo::default()
+    fn get_info(&self) -> ClientConfig {
+        ClientConfig::default()
     }
 }
 
@@ -26,8 +26,8 @@ struct ListChangedClient {
 }
 
 impl ClientHandler for ListChangedClient {
-    fn get_info(&self) -> ClientInfo {
-        ClientInfo::default()
+    fn get_info(&self) -> ClientConfig {
+        ClientConfig::default()
     }
 
     fn on_tool_list_changed(
@@ -283,6 +283,8 @@ async fn initialize_and_tools_list_use_finalized_grok_definition_without_an_api_
             .peer_info()
             .expect("initialize response")
             .server_info
+            .as_ref()
+            .expect("server identity")
             .name,
         "xai-grok-mcp-server"
     );
@@ -551,6 +553,8 @@ async fn streamable_http_uses_the_same_catalog_and_preserves_gateway_policy() {
             .peer_info()
             .expect("initialize response")
             .server_info
+            .as_ref()
+            .expect("server identity")
             .name,
         "xai-grok-mcp-server"
     );
@@ -629,6 +633,75 @@ async fn streamable_http_uses_the_same_catalog_and_preserves_gateway_policy() {
     stdio.cancel().await.unwrap();
     client.cancel().await.unwrap();
     gateway.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn streamable_http_supports_server_discovery_without_initialize() {
+    let workspace = TempDir::new().unwrap();
+    std::fs::write(
+        workspace.path().join("hello.txt"),
+        "hello after discovery\n",
+    )
+    .unwrap();
+
+    for legacy_sessions in [false, true] {
+        let session = GatewaySession::new(workspace.path()).unwrap();
+        let gateway = HttpGateway::bind_with_stateful(
+            GatewayServer::new(session),
+            "127.0.0.1:0".parse().unwrap(),
+            legacy_sessions,
+        )
+        .await
+        .unwrap();
+        let client = TestClient
+            .serve_with_lifecycle(
+                StreamableHttpClientTransport::from_uri(gateway.endpoint()),
+                ClientLifecycleMode::Discover {
+                    preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+                },
+            )
+            .await
+            .expect("server/discover should succeed without initialize");
+        let info = client.peer_info().expect("discovery response");
+        assert_eq!(info.protocol_version, ProtocolVersion::V_2026_07_28);
+        assert_eq!(
+            info.server_info.as_ref().expect("server identity").name,
+            "xai-grok-mcp-server"
+        );
+        assert!(info.capabilities.tools.is_some());
+        assert!(
+            client
+                .list_tools(None)
+                .await
+                .unwrap()
+                .tools
+                .iter()
+                .any(|tool| tool.name == READ_FILE_TOOL)
+        );
+
+        let result = client
+            .call_tool(
+                CallToolRequestParams::new(READ_FILE_TOOL).with_arguments(
+                    serde_json::json!({"target_file": "hello.txt"})
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                ),
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.is_error, Some(false));
+        assert!(
+            result.content[0]
+                .as_text()
+                .unwrap()
+                .text
+                .contains("hello after discovery")
+        );
+
+        client.cancel().await.unwrap();
+        gateway.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]
