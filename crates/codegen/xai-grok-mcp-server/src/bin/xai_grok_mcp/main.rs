@@ -42,7 +42,7 @@ struct GatewayCliArgs {
     /// HTTP port.
     #[arg(long, default_value_t = 8765)]
     port: u16,
-    /// Disable MCP HTTP sessions for clients that probe before `initialize`.
+    /// Disable HTTP sessions for legacy MCP clients using `initialize`.
     #[arg(long)]
     stateless: bool,
     /// Run without the observer approval UI. Required for stdio.

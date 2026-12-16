@@ -7,7 +7,7 @@ The gateway runs without a Grok account or an xAI model API key. Your MCP client
 ## Features
 
 - Streamable HTTP and local stdio transports.
-- Stateful HTTP for session-aware clients and stateless HTTP for clients that probe before initialization.
+- Stateless MCP 2026-07-28 discovery and legacy HTTP sessions.
 - Local observer TUI for tool activity and approval requests.
 - Headless execution, terminal approval, and automatic approval.
 - Static bearer-token authentication and an explicit `--no-auth` mode.
@@ -85,13 +85,13 @@ This replaces the full-screen observer with terminal approval prompts. It is ava
 
 ### Stateless HTTP and remote access
 
-For clients that perform discovery before `initialize`, such as ChatGPT's `openai-mcp` client:
+Run the gateway for a remote MCP client such as ChatGPT:
 
 ```bash
-grok mcp server --workspace /path/to/my-project --headless --stateless --always-approve
+grok mcp server --workspace /path/to/my-project --headless --always-approve
 ```
 
-Default HTTP mode uses MCP sessions and `Mcp-Session-Id`. `--stateless` makes requests independent and does not return that header.
+MCP 2026-07-28 clients use `server/discover` and send independent requests. Legacy clients use `initialize` and receive an `Mcp-Session-Id` by default. `--stateless` disables HTTP sessions for legacy clients.
 
 To connect remotely, forward `http://127.0.0.1:8765` through an HTTPS reverse proxy or tunnel. Configure the client with `https://<your-domain>/mcp` and the bearer token. An existing Cloudflare Tunnel can route that hostname to the local port.
 
@@ -205,7 +205,7 @@ The integration suite covers discovery, tool calls, permissions, approvals, down
 | --- | --- |
 | API key must contain at least 32 characters | Set `GROK_MCP_API_KEY` in the server process environment, or use the intended `--no-auth` mode. |
 | HTTP returns `401` | Send the matching `Authorization: Bearer <token>` header. |
-| Discovery fails before initialization | Try `--stateless` if the client probes before `initialize`. |
+| `server/discover` returns JSON-RPC `-32601` | Update the gateway to a build that supports MCP 2026-07-28. |
 | A headless terminal call is denied | Use `--terminal-approval` for interactive HTTP approval or `--always-approve` for unattended execution. Hard denials still apply. |
 | An outside-workspace file request is denied | Set the correct `--workspace`; direct file tools are scoped to that directory. |
 | Windows cannot execute `bin/protoc` | Install native `protoc` and set `PROTOC` to its executable path. |

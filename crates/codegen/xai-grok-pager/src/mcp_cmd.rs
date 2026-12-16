@@ -31,20 +31,15 @@ Examples:
 
 const GATEWAY_SERVER_AFTER_HELP: &str = "\
 HTTP session modes:
-  The default stateful mode follows the standard MCP session flow:
-  initialize -> Mcp-Session-Id -> subsequent requests. Use it for Inspector,
-  Claude, and other session-aware clients.
-
-  --stateless disables HTTP sessions. Use it for a client that makes an MCP
-  discovery/preflight request before initialize (for example, ChatGPT's
-  openai-mcp client). In this mode every request is independent, and the
-  server does not send an Mcp-Session-Id header.
+  MCP 2026-07-28 clients use server/discover and send independent requests.
+  Legacy clients use initialize and receive an Mcp-Session-Id by default.
+  --stateless disables HTTP sessions for legacy clients.
 
 Examples:
-  # Default stateful HTTP server for Inspector or Claude
+  # HTTP server for MCP clients such as ChatGPT, Inspector, or Claude
   grok mcp server --transport http --host 127.0.0.1 --port 8765 --headless
 
-  # ChatGPT-compatible stateless HTTP server, suitable for a reverse tunnel
+  # HTTP server with legacy sessions disabled
   grok mcp server --transport http --host 127.0.0.1 --port 8765 --headless --stateless
 
   # Local stdio transport
@@ -147,10 +142,7 @@ pub struct GatewayServerArgs {
     /// HTTP port.
     #[arg(long, default_value_t = 8765)]
     pub port: u16,
-    /// Disable MCP HTTP sessions for clients that probe before `initialize`.
-    ///
-    /// Use this for ChatGPT's `openai-mcp` client. The default stateful mode
-    /// is appropriate for clients which preserve `Mcp-Session-Id`.
+    /// Disable HTTP sessions for legacy MCP clients using `initialize`.
     #[arg(long)]
     pub stateless: bool,
     /// Run without the Grok Build activity and approval UI. Required for

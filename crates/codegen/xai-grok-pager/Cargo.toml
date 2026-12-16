@@ -129,7 +129,7 @@ xai-hooks-plugins-types = { path = "../xai-hooks-plugins-types" }
 walkdir = { workspace = true }
 xai-grok-sandbox = { path = "../xai-grok-sandbox", default-features = false }
 xai-grok-mcp-server = { path = "../xai-grok-mcp-server" }
-rmcp = { version = "2.1", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "3.15", default-features = false, features = ["server", "transport-io"] }
 
 # Base64 encoding for image data
 base64 = { workspace = true }

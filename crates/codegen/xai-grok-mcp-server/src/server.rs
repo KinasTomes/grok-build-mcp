@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rmcp::model::{
-    CallToolRequestParams, CallToolResult, ContentBlock, Implementation, ListToolsResult,
-    PaginatedRequestParams, ServerCapabilities, ServerInfo, Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
+    ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
 };
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler};
 use xai_grok_tools::types::definition::ToolDefinition;
@@ -77,8 +77,8 @@ impl GatewayServer {
 }
 
 impl ServerHandler for GatewayServer {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_tool_list_changed()
@@ -96,18 +96,14 @@ impl ServerHandler for GatewayServer {
         _request: Option<PaginatedRequestParams>,
         _context: rmcp::service::RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        Ok(ListToolsResult {
-            tools: self.tools(),
-            next_cursor: None,
-            meta: None,
-        })
+        Ok(ListToolsResult::with_all_items(self.tools()))
     }
 
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
         context: rmcp::service::RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
+    ) -> Result<CallToolResponse, McpError> {
         let tool_name = request.name.as_ref();
         let arguments = serde_json::Value::Object(request.arguments.unwrap_or_default());
         let call_id = format!(
@@ -134,7 +130,8 @@ impl ServerHandler for GatewayServer {
                 self.failed(&call_id, tool_name, "tool unavailable");
                 return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
                     "Tool `{tool_name}` is not available: {error}"
-                ))]));
+                ))])
+                .into());
             }
         };
         let decision = self.session.permission().evaluate(tool_name, &input);
@@ -172,13 +169,15 @@ impl ServerHandler for GatewayServer {
                 );
                 return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
                     "Tool `{tool_name}` was denied by the gateway approval policy"
-                ))]));
+                ))])
+                .into());
             }
         } else if decision != GatewayPermissionDecision::Allow {
             self.failed(&call_id, tool_name, "permission denied");
             return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
                 "Tool `{tool_name}` was denied by the gateway permission policy"
-            ))]));
+            ))])
+            .into());
         }
         match self
             .session
@@ -195,15 +194,11 @@ impl ServerHandler for GatewayServer {
                         tool_name: tool_name.to_string(),
                         output,
                     });
-                Ok(CallToolResult::success(vec![ContentBlock::text(
-                    result.prompt_text,
-                )]))
+                Ok(CallToolResult::success(vec![ContentBlock::text(result.prompt_text)]).into())
             }
             Err(error) => {
                 self.failed(&call_id, tool_name, "tool execution failed");
-                Ok(CallToolResult::error(vec![ContentBlock::text(
-                    error.to_string(),
-                )]))
+                Ok(CallToolResult::error(vec![ContentBlock::text(error.to_string())]).into())
             }
         }
     }
